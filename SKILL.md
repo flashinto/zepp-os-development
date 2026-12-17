@@ -7,6 +7,17 @@ description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensi
 
 用本地官方 Docs 与 Samples 作为唯一权威依据，产出可运行的 Zepp OS 代码与可审计的兼容性结论。
 
+## 启动前检查（每次会话首次使用必须执行）
+
+在回答任何 Zepp OS 问题、开始第 1 步之前，先确认官方参考内容已就绪；**不要**在参考目录为空时直接回答或凭记忆作答：
+
+- 就绪判据：`references/official-docs/zeppos-docs/docs/reference/device-app-api/newAPI/` 存在，且 `references/official-samples/zeppos-samples/` 下 `application/`、`watchface/`、`workout-extensions/` 均存在。
+- 未就绪（目录为空或缺失）时，**自动运行**初始化脚本并等待完成：
+  - Windows：`pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/init-submodules.ps1`
+  - Linux / macOS：`bash scripts/init-submodules.sh`
+- 脚本幂等：已就绪时直接返回 0，不重复下载；失败时按提示检查网络/代理后重试，仍失败则在回答中明确说明参考库不可用，不得伪造依据。
+- 背景：`npx skills add` 安装（尤其旧版 skills CLI 或克隆中断时）或普通 `git clone` 后，两个参考子模块目录可能为空；因此每次首次使用都要做这一步。
+
 ## 核心铁律
 
 1. **官方资料是唯一权威依据**。不得从浏览器、Node.js、普通 JS 引擎或其他 OS 的能力推断 Zepp OS 能力；官方未说明的能力一律标 `UNVERIFIED`，不得写成可用。
@@ -36,7 +47,7 @@ description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensi
 
 **脚本选择**：Windows 使用 PowerShell 版（`scripts/*.ps1`），Linux / macOS 使用 bash 版（`scripts/*.sh`）；两套功能等价。
 
-**首次使用（子模块初始化）**：`references/official-docs/zeppos-docs/` 与 `references/official-samples/zeppos-samples/` 是指向官方上游的 git submodule。若这两个目录为空或缺失（或 `check-docs-status` 提示未初始化），在开始第 1 步前先运行初始化脚本（Windows：`pwsh -File scripts/init-submodules.ps1`；Linux/macOS：`bash scripts/init-submodules.sh`）；也可用 `npx skills add flashinto/zepp-os-development`（CLI 克隆阶段会自动初始化同主机子模块）或 `git clone --recurse-submodules` 安装本 Skill。`sync-official-docs` 在参考目录缺失时也会自动初始化子模块。
+**首次使用（子模块初始化）**：`references/official-docs/zeppos-docs/` 与 `references/official-samples/zeppos-samples/` 是指向官方上游的 git submodule。若这两个目录为空或缺失（或 `check-docs-status` 提示未初始化），在开始第 1 步前先运行初始化脚本（Windows：`pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/init-submodules.ps1`；Linux/macOS：`bash scripts/init-submodules.sh`）；也可用 `npx skills add flashinto/zepp-os-development`（新版 CLI 克隆阶段会自动初始化同主机子模块，旧版或网络中断时仍需运行初始化脚本）或 `git clone --recurse-submodules` 安装本 Skill。`sync-official-docs` 在参考目录缺失时也会自动初始化子模块。
 
 ## 7 步工作流
 

@@ -8,13 +8,20 @@ Zepp OS 开发 Skill（`zepp-os-development`）：基于本地官方 Docs 与 Sa
 
 ```bash
 # 全局安装（用户级，所有项目可用）
-npx skills add flashinto/zepp-os-development -g -a opencode -y
+npx skills@latest add flashinto/zepp-os-development -g -a opencode -y
 
 # 或项目级安装
 npx skills add flashinto/zepp-os-development -a opencode -y
 ```
 
-`skills` CLI 克隆仓库时默认会初始化同主机（GitHub）子模块，安装后的技能目录已包含官方 Docs 与 Samples；若安装时网络失败导致参考目录为空，首次使用前运行初始化脚本（见下）。更新用 `npx skills update -g`。
+关于官方 Docs / Samples 子模块：
+
+- `skills` CLI **1.11.0+** 克隆仓库时默认按 `git.submodules: same-host` 策略自动初始化两个 GitHub 子模块，安装后目录里已有完整参考库。
+- 旧版 CLI（如本机全局安装的 **1.5.7**）不处理子模块，安装后两个参考目录为空。
+- 无论哪种情况，**首次调用 Skill 时** `SKILL.md` 的「启动前检查」都会让 Agent 自动运行 `scripts/init-submodules.ps1` / `.sh` 补齐参考库（脚本幂等，已就绪时直接返回 0）。
+- 也可以手动运行一次初始化脚本（见方式 B 下方命令）。
+
+更新用 `npx skills@latest update -g`。
 
 ### 方式 B：git clone
 
@@ -29,7 +36,7 @@ git clone --recurse-submodules https://github.com/flashinto/zepp-os-development.
 Windows（PowerShell 5.1+ / 7）：
 
 ```powershell
-pwsh -File scripts/init-submodules.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/init-submodules.ps1
 ```
 
 Linux / macOS：
@@ -45,7 +52,7 @@ bash scripts/init-submodules.sh
 Windows：
 
 ```powershell
-pwsh -File scripts/check-docs-status.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/check-docs-status.ps1
 ```
 
 Linux / macOS：

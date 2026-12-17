@@ -19,8 +19,8 @@ DOCS_URL="${ZEPP_DOCS_URL:-https://github.com/zepp-health/zeppos-docs.git}"
 SAMPLES_URL="${ZEPP_SAMPLES_URL:-https://github.com/zepp-health/zeppos-samples.git}"
 BRANCH="${ZEPP_BRANCH:-main}"
 
-# Git for Windows 浅克隆常见 HTTP/2 与大仓库失败，按需设置局部参数（不写全局配置）。
-GIT_OPTS=(-c http.version=HTTP/1.1 -c http.postBuffer=524288000)
+# Git for Windows：开启长路径支持（避免深层路径克隆失败），并规避 HTTP/2 与大仓库问题（不写全局配置）。
+GIT_OPTS=(-c http.version=HTTP/1.1 -c http.postBuffer=524288000 -c core.longpaths=true)
 
 SKIPPED=0
 UPDATED=0

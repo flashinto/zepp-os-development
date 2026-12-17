@@ -196,10 +196,13 @@ bash scripts/check-docs-status.sh
 
 ### 8.5 `npx skills` 安装兼容（2026-12-18）
 
-- 实测 `npx skills add flashinto/zepp-os-development -a opencode -y`（skills CLI 1.11.0）：CLI 克隆阶段按默认 `git.submodules: same-host` 策略自动初始化两个 GitHub 子模块，安装目录（`.agents/skills/zepp-os-development`）包含完整官方 Docs/Samples。
+- 实测 `npx skills@latest add flashinto/zepp-os-development -a opencode -y`（skills CLI 1.11.0）：CLI 克隆阶段按默认 `git.submodules: same-host` 策略自动初始化两个 GitHub 子模块，安装目录（`.agents/skills/zepp-os-development`）包含完整官方 Docs/Samples。
+- 但旧版 CLI（本机全局 `skills` 1.5.7）没有子模块逻辑：`-g` 全局安装后 `.agents/skills/zepp-os-development/references/official-*` 两个目录为空。新版 1.11.0 若克隆被中断/超时也可能留下不完整目录。
+- 因此 `SKILL.md` 增加「启动前检查」：每次会话首次使用前检查参考目录是否就绪，未就绪则自动运行 `scripts/init-submodules.ps1` / `.sh` 补齐（幂等）；`init-submodules` 的就绪判据要求 `newAPI/` 与 samples 的 `application/`、`watchface/`、`workout-extensions/` 均存在，避免半成品被误判。
 - 发现：`npx skills` 复制安装会排除父 `.git` 目录，导致子模块 `.git` 文件（指向 `../../../.git/modules/...`）成为失效 gitdir 指针；`git rev-parse --is-inside-work-tree` 会回溯父目录返回 `false` 且退出码 0，旧判断会误判为“非 git 仓库”。已改用 `rev-parse --show-toplevel` 并与目录自身比较。
-- `init-submodules` 改为按内容（`newAPI/`、`application/` 是否存在）判定就绪，npx 安装目录直接返回 0；`check-docs-status` 对“参考内容已就绪但 git 元数据不可用”给出 WARN 并跳过 HEAD/工作区检查（其余检查仍执行并通过）；`sync-official-docs` 对这类目录跳过并保持原样（退出码 2）。
-- 复测：在 npx 安装目录运行 `init-submodules.ps1`/`.sh` 退出码 0，`check-docs-status.ps1`/`.sh` PASS。
+- `check-docs-status` 对“参考内容已就绪但 git 元数据不可用”给出 WARN 并跳过 HEAD/工作区检查（其余检查仍执行并通过）；`sync-official-docs` 对这类目录跳过并保持原样（退出码 2）。
+- 所有 git 调用补充 `-c core.longpaths=true`（仅命令行局部参数，不改全局配置），降低 Windows 深层路径克隆失败概率。
+- 复测：在 1.5.7 全局安装目录（参考目录为空）运行 `init-submodules.ps1` 自动克隆补齐（docs 3623 文件 / samples 1324 文件）→ `check-docs-status.ps1` PASS；新版 1.11.0 安装目录 `init-submodules.ps1`/`.sh` 退出码 0、`check-docs-status` PASS。
 
 ## 9. 数据与结论边界
 

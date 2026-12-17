@@ -25,7 +25,8 @@ $SkillRoot = Split-Path -Parent $ScriptDir
 $DocsDir = if ($env:ZEPP_DOCS_DIR) { $env:ZEPP_DOCS_DIR } else { Join-Path $SkillRoot 'references\official-docs\zeppos-docs' }
 $SamplesDir = if ($env:ZEPP_SAMPLES_DIR) { $env:ZEPP_SAMPLES_DIR } else { Join-Path $SkillRoot 'references\official-samples\zeppos-samples' }
 
-$GitOpts = @('-c', 'http.version=HTTP/1.1', '-c', 'http.postBuffer=524288000')
+# Git for Windows：开启长路径支持（避免深层路径克隆失败），并规避 HTTP/2 与大仓库问题（不写全局配置）。
+$GitOpts = @('-c', 'http.version=HTTP/1.1', '-c', 'http.postBuffer=524288000', '-c', 'core.longpaths=true')
 
 function Test-GitRepo {
     param([string]$Dir)
@@ -41,10 +42,12 @@ function Test-GitRepo {
 }
 
 function Test-RefsReady {
-    # 按内容判断：npx skills 复制安装会去掉父 .git，子模块的 .git 文件成为失效指针，
-    # 但内容已由 skills CLI 在克隆阶段自动初始化（same-host 子模块策略），此时直接视为就绪。
+    # 按内容判断（不依赖 git 元数据）：npx skills 复制安装会去掉父 .git。
+    # 同时要求关键子目录齐全，避免克隆中断留下的半成品被误判为就绪。
     if (-not (Test-Path -LiteralPath (Join-Path $DocsDir 'docs\reference\device-app-api\newAPI') -PathType Container)) { return $false }
-    if (-not (Test-Path -LiteralPath (Join-Path $SamplesDir 'application') -PathType Container)) { return $false }
+    foreach ($sub in @('application', 'watchface', 'workout-extensions')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $SamplesDir $sub) -PathType Container)) { return $false }
+    }
     return $true
 }
 
