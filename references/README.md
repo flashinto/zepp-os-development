@@ -194,6 +194,13 @@ bash scripts/check-docs-status.sh
 - 新增 `scripts/sync-official-docs.ps1` 与 `scripts/check-docs-status.ps1`：与 bash 版功能等价；`sync` 缺失/空目录自动初始化子模块，`check` 兼容 submodule `.git` 文件。`check-docs-status.sh` 的必需文件列表同步加入三个 `.ps1`。
 - 测试：在临时目录做无子模块克隆验证 `init-submodules.ps1`（PowerShell）→ `check-docs-status.ps1` 全部 PASS，重复运行 `init-submodules` 为幂等 no-op；bash 版在同机复测 PASS。
 
+### 8.5 `npx skills` 安装兼容（2026-12-18）
+
+- 实测 `npx skills add flashinto/zepp-os-development -a opencode -y`（skills CLI 1.11.0）：CLI 克隆阶段按默认 `git.submodules: same-host` 策略自动初始化两个 GitHub 子模块，安装目录（`.agents/skills/zepp-os-development`）包含完整官方 Docs/Samples。
+- 发现：`npx skills` 复制安装会排除父 `.git` 目录，导致子模块 `.git` 文件（指向 `../../../.git/modules/...`）成为失效 gitdir 指针；`git rev-parse --is-inside-work-tree` 会回溯父目录返回 `false` 且退出码 0，旧判断会误判为“非 git 仓库”。已改用 `rev-parse --show-toplevel` 并与目录自身比较。
+- `init-submodules` 改为按内容（`newAPI/`、`application/` 是否存在）判定就绪，npx 安装目录直接返回 0；`check-docs-status` 对“参考内容已就绪但 git 元数据不可用”给出 WARN 并跳过 HEAD/工作区检查（其余检查仍执行并通过）；`sync-official-docs` 对这类目录跳过并保持原样（退出码 2）。
+- 复测：在 npx 安装目录运行 `init-submodules.ps1`/`.sh` 退出码 0，`check-docs-status.ps1`/`.sh` PASS。
+
 ## 9. 数据与结论边界
 
 - `core/device-list.md` / `device-list.json` 是官方设备表的转录与统计，不代表每台已售设备当前固件值；`apiLevel: null` 表示官方表为 `-`（Zepp OS 1.0 不支持 API_LEVEL）。

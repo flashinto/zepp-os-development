@@ -39,10 +39,15 @@ $script:Skipped = 0
 
 function Test-GitRepo {
     param([string]$Dir)
+    # 注意：不使用 rev-parse --is-inside-work-tree。npx skills 复制安装后子模块里的 .git
+    # 是相对父 .git/modules 的失效 gitdir 指针，rev-parse 会向父目录回溯并返回 "false"（退出码 0），
+    # 不能用来判断本目录是否是仓库。
     if (-not (Test-Path -LiteralPath (Join-Path $Dir '.git'))) { return $false }
-    $out = & git -C $Dir rev-parse --is-inside-work-tree 2>$null
+    $inside = & git -C $Dir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0) { return $false }
-    return (($out -join '').Trim() -eq 'true')
+    $top = (($inside -join "`n")).Trim()
+    if (-not $top) { return $false }
+    return ((Get-NormalizedPath $top) -eq (Get-NormalizedPath $Dir))
 }
 
 function Test-Clean {
@@ -128,6 +133,11 @@ function Invoke-SyncRepo {
     }
 
     if (-not (Test-GitRepo $Dir)) {
+        if ((Test-Path -LiteralPath (Join-Path $Dir 'docs\reference\device-app-api\newAPI') -PathType Container) -or (Test-Path -LiteralPath (Join-Path $Dir 'application') -PathType Container)) {
+            Write-Warn "${Name}：${Dir} 参考内容已就绪，但 git 元数据失效（常见于 npx skills 复制安装），跳过同步并保持原样。"
+            $script:Skipped++
+            return $false
+        }
         Write-Warn "${Name}：${Dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
         $script:Skipped++
         return $false

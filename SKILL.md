@@ -36,7 +36,7 @@ description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensi
 
 **脚本选择**：Windows 使用 PowerShell 版（`scripts/*.ps1`），Linux / macOS 使用 bash 版（`scripts/*.sh`）；两套功能等价。
 
-**首次使用（子模块初始化）**：`references/official-docs/zeppos-docs/` 与 `references/official-samples/zeppos-samples/` 是指向官方上游的 git submodule。克隆本 Skill 仓库后，若这两个目录为空或缺失（或 `check-docs-status` 提示未初始化），在开始第 1 步前先运行初始化脚本（Windows：`pwsh -File scripts/init-submodules.ps1`；Linux/macOS：`bash scripts/init-submodules.sh`）；也可用 `git clone --recurse-submodules` 安装本 Skill。`sync-official-docs` 在参考目录缺失时也会自动初始化子模块。
+**首次使用（子模块初始化）**：`references/official-docs/zeppos-docs/` 与 `references/official-samples/zeppos-samples/` 是指向官方上游的 git submodule。若这两个目录为空或缺失（或 `check-docs-status` 提示未初始化），在开始第 1 步前先运行初始化脚本（Windows：`pwsh -File scripts/init-submodules.ps1`；Linux/macOS：`bash scripts/init-submodules.sh`）；也可用 `npx skills add flashinto/zepp-os-development`（CLI 克隆阶段会自动初始化同主机子模块）或 `git clone --recurse-submodules` 安装本 Skill。`sync-official-docs` 在参考目录缺失时也会自动初始化子模块。
 
 ## 7 步工作流
 

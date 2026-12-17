@@ -36,9 +36,15 @@ require_git() {
   fi
 }
 
-# 仓库是否为可用 git 工作区（兼容 submodule 的 .git 文件）。
+# 仓库是否为可用 git 工作区（兼容 submodule 的 .git 文件；不能只看 is-inside-work-tree，
+# 失效 gitdir 指针会回溯父目录返回 false/退出码 0）。
 is_git_repo() {
-  [ -e "${1}/.git" ] && git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
+  [ -e "${1}/.git" ] || return 1
+  local top dir
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [ -n "$top" ] || return 1
+  dir="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+  [ "$(cd "$top" 2>/dev/null && pwd -P)" = "$dir" ]
 }
 
 # 仓库是否处于干净状态（空输出 = 干净）。
@@ -97,6 +103,12 @@ sync_repo() {
   fi
 
   if ! is_git_repo "$dir"; then
+    # npx skills 复制安装会去掉父 .git，子模块里的 .git 是失效 gitdir 指针，git 会回溯父目录。
+    if [ -d "${dir}/docs/reference/device-app-api/newAPI" ] || [ -d "${dir}/application" ]; then
+      warn "${name}：${dir} 参考内容已就绪，但 git 元数据失效（常见于 npx skills 复制安装），跳过同步并保持原样。"
+      SKIPPED=$((SKIPPED + 1))
+      return 1
+    fi
     warn "${name}：${dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
     SKIPPED=$((SKIPPED + 1))
     return 1

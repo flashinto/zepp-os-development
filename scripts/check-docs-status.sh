@@ -55,14 +55,29 @@ for rel in "${REQUIRED_FILES[@]}"; do
 done
 
 echo
+# 仓库是否为可用 git 工作区（兼容 submodule 的 .git 文件；失效 gitdir 指针会回溯父目录）。
+is_git_repo() {
+  [ -e "${1}/.git" ] || return 1
+  local top dir
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [ -n "$top" ] || return 1
+  dir="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+  [ "$(cd "$top" 2>/dev/null && pwd -P)" = "$dir" ]
+}
+
 echo "==== 2. 官方仓库状态 ===="
+# $1=名称 $2=目录 $3=内容标记子路径（用于识别 npx skills 复制安装）
 check_repo() {
-  local name="$1" dir="$2"
+  local name="$1" dir="$2" marker="$3"
   if [ ! -d "$dir" ]; then
     fail "${name} 目录不存在：${dir}（运行 scripts/init-submodules.sh 初始化，或 scripts/sync-official-docs.sh 克隆）"
     return
   fi
-  if [ ! -e "${dir}/.git" ] || ! git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if ! is_git_repo "$dir"; then
+    if [ -d "${dir}/${marker}" ]; then
+      warn "${name} 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
+      return
+    fi
     fail "${name} 不是 git 仓库（或子模块未初始化）：${dir}（运行 scripts/init-submodules.sh 初始化）"
     return
   fi
@@ -84,8 +99,8 @@ check_repo() {
     ok "${name} 工作区干净"
   fi
 }
-check_repo "zeppos-docs" "$DOCS_DIR"
-check_repo "zeppos-samples" "$SAMPLES_DIR"
+check_repo "zeppos-docs" "$DOCS_DIR" "docs/reference/device-app-api/newAPI"
+check_repo "zeppos-samples" "$SAMPLES_DIR" "application"
 
 echo
 echo "==== 3. 文件计数与 JSON / 索引一致性 ===="

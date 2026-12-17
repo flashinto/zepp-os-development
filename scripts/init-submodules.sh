@@ -2,6 +2,7 @@
 # 初始化 / 补齐官方参考子模块（zeppos-docs 与 zeppos-samples）。
 #
 # 用法：克隆本 Skill 仓库后、首次调用 Skill 时运行一次即可；脚本幂等。
+#   - 参考目录已有内容（含 npx skills 复制安装）：直接返回 0。
 #   - 若当前目录是本 Skill 的 git 仓库：执行 git submodule update --init --depth 1。
 #   - 若是复制安装（没有父 .git 仓库）：回退到 scripts/sync-official-docs.sh 直接浅克隆。
 # 安全原则：只做缺失补齐与 submodule 初始化，不 reset、不覆盖已有本地修改。
@@ -21,12 +22,20 @@ log() { printf '[init] %s\n' "$*"; }
 warn() { printf '[init][注意] %s\n' "$*" >&2; }
 
 is_git_repo() {
-  [ -e "${1}/.git" ] && git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
+  # 注意：不能只看 rev-parse --is-inside-work-tree。npx skills 复制安装后子模块里的 .git
+  # 是相对父 .git/modules 的失效 gitdir 指针，rev-parse 会回溯到父目录并返回 false（退出码 0）。
+  [ -e "${1}/.git" ] || return 1
+  local top dir
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [ -n "$top" ] || return 1
+  dir="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+  [ "$(cd "$top" 2>/dev/null && pwd -P)" = "$dir" ]
 }
 
+# 按内容判断：npx skills 复制安装会去掉父 .git，子模块的 .git 文件成为失效指针，
+# 但内容已由 skills CLI 在克隆阶段自动初始化（same-host 子模块策略），此时直接视为就绪。
 has_refs() {
-  is_git_repo "$DOCS_DIR" && is_git_repo "$SAMPLES_DIR" \
-    && [ -d "${DOCS_DIR}/docs/reference/device-app-api/newAPI" ] \
+  [ -d "${DOCS_DIR}/docs/reference/device-app-api/newAPI" ] \
     && [ -d "${SAMPLES_DIR}/application" ]
 }
 

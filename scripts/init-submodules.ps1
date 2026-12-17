@@ -5,6 +5,7 @@
 
 .DESCRIPTION
 克隆本 Skill 仓库后、首次调用 Skill 时运行一次即可；脚本幂等。
+  - 参考目录已有内容（含 npx skills 复制安装）：直接返回 0。
   - 若当前目录是本 Skill 的 git 仓库：执行 git submodule update --init --depth 1。
   - 若是复制安装（没有父 .git 仓库）：回退到 scripts/sync-official-docs.ps1 直接浅克隆。
 安全原则：只做缺失补齐与 submodule 初始化，不 reset、不覆盖已有本地修改。
@@ -28,15 +29,20 @@ $GitOpts = @('-c', 'http.version=HTTP/1.1', '-c', 'http.postBuffer=524288000')
 
 function Test-GitRepo {
     param([string]$Dir)
+    # 注意：不使用 rev-parse --is-inside-work-tree。npx skills 复制安装后子模块里的 .git
+    # 是相对父 .git/modules 的失效 gitdir 指针，rev-parse 会向父目录回溯并返回 "false"（退出码 0），
+    # 不能用来判断本目录是否是仓库。
     if (-not (Test-Path -LiteralPath (Join-Path $Dir '.git'))) { return $false }
-    $out = & git -C $Dir rev-parse --is-inside-work-tree 2>$null
+    $inside = & git -C $Dir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0) { return $false }
-    return (($out -join '').Trim() -eq 'true')
+    $top = (($inside -join "`n")).Trim()
+    if (-not $top) { return $false }
+    return ((Get-NormalizedPath $top) -eq (Get-NormalizedPath $Dir))
 }
 
 function Test-RefsReady {
-    if (-not (Test-GitRepo $DocsDir)) { return $false }
-    if (-not (Test-GitRepo $SamplesDir)) { return $false }
+    # 按内容判断：npx skills 复制安装会去掉父 .git，子模块的 .git 文件成为失效指针，
+    # 但内容已由 skills CLI 在克隆阶段自动初始化（same-host 子模块策略），此时直接视为就绪。
     if (-not (Test-Path -LiteralPath (Join-Path $DocsDir 'docs\reference\device-app-api\newAPI') -PathType Container)) { return $false }
     if (-not (Test-Path -LiteralPath (Join-Path $SamplesDir 'application') -PathType Container)) { return $false }
     return $true

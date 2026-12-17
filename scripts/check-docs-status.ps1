@@ -27,10 +27,15 @@ function Write-Warn([string]$Message) { $script:Warnings++; Write-Host "[WARN] $
 
 function Test-GitRepo {
     param([string]$Dir)
+    # 注意：不使用 rev-parse --is-inside-work-tree。npx skills 复制安装后子模块里的 .git
+    # 是相对父 .git/modules 的失效 gitdir 指针，rev-parse 会向父目录回溯并返回 "false"（退出码 0），
+    # 不能用来判断本目录是否是仓库。
     if (-not (Test-Path -LiteralPath (Join-Path $Dir '.git'))) { return $false }
-    $out = & git -C $Dir rev-parse --is-inside-work-tree 2>$null
+    $inside = & git -C $Dir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0) { return $false }
-    return (($out -join '').Trim() -eq 'true')
+    $top = (($inside -join "`n")).Trim()
+    if (-not $top) { return $false }
+    return ((Get-NormalizedPath $top) -eq (Get-NormalizedPath $Dir))
 }
 
 function Get-LineCount {
@@ -78,12 +83,16 @@ foreach ($rel in $requiredFiles) {
 Write-Host ''
 Write-Host '==== 2. 官方仓库状态 ===='
 function Test-RepoStatus {
-    param([string]$Name, [string]$Dir)
+    param([string]$Name, [string]$Dir, [string]$Marker)
     if (-not (Test-Path -LiteralPath $Dir -PathType Container)) {
         Write-Fail "$Name 目录不存在：$Dir（运行 scripts/init-submodules.ps1 初始化，或 scripts/sync-official-docs.ps1 克隆）"
         return
     }
     if (-not (Test-GitRepo $Dir)) {
+        if (Test-Path -LiteralPath (Join-Path $Dir $Marker) -PathType Container) {
+            Write-Warn "$Name 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
+            return
+        }
         Write-Fail "$Name 不是 git 仓库（或子模块未初始化）：$Dir（运行 scripts/init-submodules.ps1 初始化）"
         return
     }
@@ -107,8 +116,8 @@ function Test-RepoStatus {
         Write-Ok "$Name 工作区干净"
     }
 }
-Test-RepoStatus 'zeppos-docs' $DocsDir
-Test-RepoStatus 'zeppos-samples' $SamplesDir
+Test-RepoStatus 'zeppos-docs' $DocsDir 'docs\reference\device-app-api\newAPI'
+Test-RepoStatus 'zeppos-samples' $SamplesDir 'application'
 
 Write-Host ''
 Write-Host '==== 3. 文件计数与 JSON / 索引一致性 ===='
