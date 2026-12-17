@@ -1,5 +1,5 @@
 ---
-name: zepp-os-developer
+name: zepp-os-development
 description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensions, settings pages, side services, and app services using the bundled local official Docs and Samples. Use when a task mentions Zepp OS, Zepp mini program, Zeus CLI, app.json, API_LEVEL, @zos/* APIs, ZML, Device App widgets, Canvas, DataWidget, App Service, Side Service, watchface, or compatibility with Amazfit/Zepp watches. Every answer must cite local official sources, check API_LEVEL and runtime environment, and label capability claims SUPPORTED/UNSUPPORTED/PARTIAL/UNVERIFIED.
 ---
 
@@ -30,8 +30,13 @@ description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensi
 | `references/core/canvas.md` | Canvas Widget（3.0）方法/参数/事件、最小示例、旧示例差异 |
 | `references/sources.json` | 官方仓库 URL/branch/commit、本地路径、优先级策略、覆盖统计、已知冲突 |
 | `references/README.md` | 状态定义、参考库说明、同步/校验脚本用法、测试记录 |
-| `scripts/sync-official-docs.sh` | 安全同步官方仓库（只 clone/fetch/ff-only，保护本地修改） |
-| `scripts/check-docs-status.sh` | 只读校验仓库状态、必需文件、JSON、计数与索引覆盖 |
+| `scripts/init-submodules.ps1` / `.sh` | 首次使用初始化官方参考子模块（幂等；已就绪时直接返回） |
+| `scripts/sync-official-docs.ps1` / `.sh` | 安全同步官方仓库（只 clone/fetch/ff-only，保护本地修改；缺失子模块时自动初始化） |
+| `scripts/check-docs-status.ps1` / `.sh` | 只读校验仓库状态、必需文件、JSON、计数与索引覆盖 |
+
+**脚本选择**：Windows 使用 PowerShell 版（`scripts/*.ps1`），Linux / macOS 使用 bash 版（`scripts/*.sh`）；两套功能等价。
+
+**首次使用（子模块初始化）**：`references/official-docs/zeppos-docs/` 与 `references/official-samples/zeppos-samples/` 是指向官方上游的 git submodule。克隆本 Skill 仓库后，若这两个目录为空或缺失（或 `check-docs-status` 提示未初始化），在开始第 1 步前先运行初始化脚本（Windows：`pwsh -File scripts/init-submodules.ps1`；Linux/macOS：`bash scripts/init-submodules.sh`）；也可用 `git clone --recurse-submodules` 安装本 Skill。`sync-official-docs` 在参考目录缺失时也会自动初始化子模块。
 
 ## 7 步工作流
 
@@ -136,11 +141,28 @@ description: Develop, review, or debug Zepp OS apps, watchfaces, workout extensi
 
 ## 维护
 
+### 维护（按系统选择脚本）
+
+Windows（PowerShell 7 / 5.1）：
+
+```powershell
+# 首次使用 / 子模块为空时：初始化官方参考子模块（幂等，可重复运行）
+pwsh -File scripts/init-submodules.ps1
+# 同步官方仓库（缺失时自动初始化子模块；只 clone/fetch/merge --ff-only，不 reset、不覆盖本地修改）
+pwsh -File scripts/sync-official-docs.ps1
+# 只读校验仓库状态、必需文件、JSON、计数与索引覆盖
+pwsh -File scripts/check-docs-status.ps1
+```
+
+Linux / macOS：
+
 ```bash
-# 同步官方仓库（只 clone/fetch/ff-only；脏工作区自动跳过，不 reset）
+# 首次使用 / 子模块为空时：初始化官方参考子模块（幂等，可重复运行）
+bash scripts/init-submodules.sh
+# 同步官方仓库（缺失时自动初始化子模块；只 clone/fetch/merge --ff-only，不 reset、不覆盖本地修改）
 bash scripts/sync-official-docs.sh
 # 只读校验仓库状态、必需文件、JSON、计数与索引覆盖
 bash scripts/check-docs-status.sh
 ```
 
-Windows 下请使用 Git Bash（如 `D:\Software\Git\bin\bash.exe`）而非 `bash`/WSL，脚本按 bash 语法编写。同步后若官方 Docs/Samples 的页面或项目数量变化，需重新生成/更新 `references/lookup-index.md`、`references/sources.json` 的 `coverage` 与 commit 信息，并重跑 `check-docs-status.sh`。
+同步后若官方 Docs/Samples 的页面或项目数量变化，需重新生成/更新 `references/lookup-index.md`、`references/sources.json` 的 `coverage` 与 commit 信息，并重跑 `check-docs-status`。

@@ -15,10 +15,11 @@
 | [`core/device-list.md`](./core/device-list.md) | 官方设备表（34 款 Zepp OS + 7 款 Non-Zepp OS）的可读表格与分布统计 |
 | [`core/device-list.json`](./core/device-list.json) | 由 `device-list.mdx` 解析出的设备原始数据（供脚本与查表使用） |
 | [`core/canvas.md`](./core/canvas.md) | Canvas Widget（API_LEVEL 3.0）方法/参数/事件、最小示例、与旧示例 `3.0-feature/pages/canvas.js` 的差异 |
-| `official-docs/zeppos-docs/` | 官方文档仓库只读克隆（主要依据 `docs/`；`i18n/zh-cn/` 与 `versioned_docs/` 仅作对照） |
-| `official-samples/zeppos-samples/` | 官方示例仓库只读克隆（`application/` 24、`watchface/` 5、`workout-extensions/` 4） |
-| [`../scripts/sync-official-docs.sh`](../scripts/sync-official-docs.sh) | 安全同步官方仓库（只 clone / fetch / merge --ff-only，保护本地修改） |
-| [`../scripts/check-docs-status.sh`](../scripts/check-docs-status.sh) | 只读校验：仓库状态、必需文件、JSON 解析、计数、`lookup-index.md` 覆盖与行数约束 |
+| `official-docs/zeppos-docs/` | 官方文档仓库只读引用（git submodule；主要依据 `docs/`；`i18n/zh-cn/` 与 `versioned_docs/` 仅作对照） |
+| `official-samples/zeppos-samples/` | 官方示例仓库只读引用（git submodule；`application/` 24、`watchface/` 5、`workout-extensions/` 4） |
+| `scripts/init-submodules.ps1` / `.sh` | 首次使用初始化官方参考子模块（幂等；子模块为空/缺失时运行；Windows 用 `.ps1`，Linux/macOS 用 `.sh`） |
+| `scripts/sync-official-docs.ps1` / `.sh` | 安全同步官方仓库（只 clone / fetch / merge --ff-only，保护本地修改；缺失时自动初始化子模块） |
+| `scripts/check-docs-status.ps1` / `.sh` | 只读校验：仓库状态、必需文件、JSON 解析、计数、`lookup-index.md` 覆盖与行数约束 |
 
 ## 2. 权威与优先级
 
@@ -65,30 +66,55 @@
 
 ## 6. 同步与校验脚本
 
-脚本按 bash 语法编写；Windows 下使用 Git Bash（如 `D:\Software\Git\bin\bash.exe`），不要在 PowerShell 或 WSL 中直接执行。**不要**在 Git Bash 中使用含变量的 `rm` 等删除命令（本机 Git Bash 的 `/` 映射到 `D:\`）。
+脚本提供两套功能等价的实现：**Windows 使用 PowerShell 版（`scripts/*.ps1`，兼容 PowerShell 5.1+ / PowerShell 7）**，**Linux / macOS 使用 bash 版（`scripts/*.sh`）**。Windows 下不要用 `bash`/WSL 跑 `.sh`；如在 Windows 使用 Git Bash 运行 `.sh`，注意不要在 Git Bash 中使用含变量的 `rm` 等删除命令（本机 Git Bash 的 `/` 映射到 `D:\`）。
 
-```bash
-# 同步官方仓库（只 clone/fetch/merge --ff-only；不 reset、不覆盖本地修改）
-"D:\Software\Git\bin\bash.exe" scripts/sync-official-docs.sh
+Windows（PowerShell）：
+
+```powershell
+# 首次使用 / 克隆仓库后：初始化官方参考子模块（幂等，可重复运行）
+pwsh -File scripts/init-submodules.ps1
+
+# 同步官方仓库（缺失时自动初始化子模块；只 clone/fetch/merge --ff-only；不 reset、不覆盖本地修改）
+pwsh -File scripts/sync-official-docs.ps1
 
 # 只读校验仓库状态、必需文件、JSON、计数与索引覆盖
-"D:\Software\Git\bin\bash.exe" scripts/check-docs-status.sh
+pwsh -File scripts/check-docs-status.ps1
 ```
 
-### `sync-official-docs.sh`
+Linux / macOS（bash）：
 
-- 目录不存在：浅克隆 `main`（带 `http.version=HTTP/1.1`、`http.postBuffer=524288000` 局部参数）。
+```bash
+# 首次使用 / 克隆仓库后：初始化官方参考子模块（幂等，可重复运行）
+bash scripts/init-submodules.sh
+
+# 同步官方仓库（缺失时自动初始化子模块；只 clone/fetch/merge --ff-only；不 reset、不覆盖本地修改）
+bash scripts/sync-official-docs.sh
+
+# 只读校验仓库状态、必需文件、JSON、计数与索引覆盖
+bash scripts/check-docs-status.sh
+```
+
+### `init-submodules`（`.ps1` / `.sh`）
+
+- 两个官方参考仓库是 git submodule，首次克隆本 Skill 后需初始化；脚本幂等，已就绪时直接返回 0。
+- 当前目录是 Skill 的 git 仓库时：执行 `git submodule update --init --depth 1 -- references/official-docs/zeppos-docs references/official-samples/zeppos-samples`（带与同步脚本相同的局部 HTTP 参数），失败时提示检查网络/代理并退出 2。
+- 若 Skill 是复制安装（没有父 `.git` 仓库）或目录被环境变量覆盖：回退调用同语言的 `sync-official-docs` 直接浅克隆。
+- 不会 reset 或覆盖已有本地内容。
+
+### `sync-official-docs`（`.ps1` / `.sh`）
+
+- 目录不存在或为空：优先尝试父仓库 `git submodule update --init --depth 1`；无父仓库/非子模块路径时回退浅克隆 `main`（带 `http.version=HTTP/1.1`、`http.postBuffer=524288000` 局部参数）。
 - 目录存在且工作区干净：`git fetch origin main` 后 `git merge --ff-only FETCH_HEAD`。
 - 目录存在但有本地修改/未跟踪文件：**跳过并保持原样**（退出码 2），不做任何写操作。
-- 目录不是 git 仓库：跳过并保持原样。
+- 目录不是 git 仓库：跳过并保持原样；兼容 submodule 的 `.git` 文件。
 - 本地分支与上游分叉（无法 fast-forward）：跳过并保持原样。
 - 已存在的浅克隆仓库使用普通 `fetch`（不是 `fetch --depth 1`），否则新提交会成为无父提交的浅边界、导致 `merge --ff-only` 报 unrelated histories。
 - 支持用环境变量覆盖 `ZEPP_DOCS_DIR` / `ZEPP_SAMPLES_DIR` / `ZEPP_DOCS_URL` / `ZEPP_SAMPLES_URL` / `ZEPP_BRANCH` 以便测试。
 
-### `check-docs-status.sh`
+### `check-docs-status`（`.ps1` / `.sh`）
 
-- 检查必需文件（`SKILL.md`、`sources.json`、`README.md`、`lookup-index.md`、`core/*.md`、`device-list.json`、两个脚本）。
-- 读取两个仓库的 HEAD、commit date、remote 与工作区是否干净。
+- 检查必需文件（`SKILL.md`、`sources.json`、`README.md`、`lookup-index.md`、`core/*.md`、`device-list.json`、两套各三个脚本）。
+- 读取两个仓库的 HEAD、commit date、remote 与工作区是否干净（兼容 submodule 的 `.git` 文件）。
 - 解析 JSON；校验 `sources.json` 覆盖统计与 `device-list.json` 设备数（34 + 7）及字段完整性。
 - 统计 Device API 页面数（248）、模块数（25）、Samples 项目数（33 = 24 + 5 + 4）。
 - 校验 `lookup-index.md` 是否覆盖全部 248 个 API 页面链接与全部 33 个 Sample 链接。
@@ -101,7 +127,7 @@
 
 1. 重新统计并更新 `lookup-index.md`（§4 API 索引、§5 权限、§6 Samples 索引与差异）。
 2. 更新 `sources.json` 的 `commit` / `commitDate` / `coverage` 与 `core/device-list.json`、`core/device-list.md`、`core/device-compatibility.md` 中的统计。
-3. 重跑 `scripts/check-docs-status.sh`，确认全部通过；如新增/删除官方冲突，同步更新 `sources.json` 的 `knownOfficialConflicts` 与相关 `core/` 文档。
+3. 重跑 `check-docs-status`（按系统选择 `.ps1` / `.sh`），确认全部通过；如新增/删除官方冲突，同步更新 `sources.json` 的 `knownOfficialConflicts` 与相关 `core/` 文档。
 
 ## 7. 已知官方冲突与处理摘要
 
@@ -157,7 +183,16 @@
 
 - `sync-official-docs.sh` 对真实官方仓库运行：两仓库均“已是最新”（docs `f0f336f`，samples `7cee748`），退出码 0。
 - `check-docs-status.sh`：必需文件齐全、两仓库 HEAD 与 `sources.json` 一致且工作区干净、JSON 可解析、覆盖统计 248/25/36/24/33/34+7 一致、`lookup-index.md` 覆盖全部 248 个 API 页面与 33 个 Sample 链接、行数约束通过。
-- 静态校验：`SKILL.md` YAML 可解析（`name: zepp-os-developer`）、四态词与 7 步工作流齐全、全部相对 Markdown 链接可解析。
+- 静态校验：`SKILL.md` YAML 可解析（`name: zepp-os-development`）、四态词与 7 步工作流齐全、全部相对 Markdown 链接可解析。
+
+- 保留原仓库同步脚本的 clone/fetch/ff-only 行为；新增对缺失/空引用目录自动执行 `git submodule update --init --depth 1`，并兼容 submodule 的 `.git` 文件（不再要求 `.git` 是目录）。
+
+### 8.4 子模块初始化、双脚本与命名修正（2026-12-18）
+
+- 仓库与 Skill 名称统一为 `zepp-os-development`（`SKILL.md` frontmatter `name: zepp-os-development`）。
+- 新增 `scripts/init-submodules.sh`（bash）与 `scripts/init-submodules.ps1`（PowerShell）：幂等初始化子模块；无父仓库时回退直接克隆。
+- 新增 `scripts/sync-official-docs.ps1` 与 `scripts/check-docs-status.ps1`：与 bash 版功能等价；`sync` 缺失/空目录自动初始化子模块，`check` 兼容 submodule `.git` 文件。`check-docs-status.sh` 的必需文件列表同步加入三个 `.ps1`。
+- 测试：在临时目录做无子模块克隆验证 `init-submodules.ps1`（PowerShell）→ `check-docs-status.ps1` 全部 PASS，重复运行 `init-submodules` 为幂等 no-op；bash 版在同机复测 PASS。
 
 ## 9. 数据与结论边界
 

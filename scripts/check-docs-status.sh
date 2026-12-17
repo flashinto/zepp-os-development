@@ -39,8 +39,12 @@ REQUIRED_FILES=(
   "references/core/device-list.md"
   "references/core/device-list.json"
   "references/core/canvas.md"
+  "scripts/init-submodules.sh"
   "scripts/sync-official-docs.sh"
   "scripts/check-docs-status.sh"
+  "scripts/init-submodules.ps1"
+  "scripts/sync-official-docs.ps1"
+  "scripts/check-docs-status.ps1"
 )
 for rel in "${REQUIRED_FILES[@]}"; do
   if [ -f "${SKILL_ROOT}/${rel}" ]; then
@@ -55,11 +59,11 @@ echo "==== 2. 官方仓库状态 ===="
 check_repo() {
   local name="$1" dir="$2"
   if [ ! -d "$dir" ]; then
-    fail "${name} 目录不存在：${dir}（运行 scripts/sync-official-docs.sh 克隆）"
+    fail "${name} 目录不存在：${dir}（运行 scripts/init-submodules.sh 初始化，或 scripts/sync-official-docs.sh 克隆）"
     return
   fi
-  if [ ! -d "${dir}/.git" ]; then
-    fail "${name} 不是 git 仓库：${dir}"
+  if [ ! -e "${dir}/.git" ] || ! git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    fail "${name} 不是 git 仓库（或子模块未初始化）：${dir}（运行 scripts/init-submodules.sh 初始化）"
     return
   fi
   local head date remote url dirty

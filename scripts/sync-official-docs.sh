@@ -36,9 +36,35 @@ require_git() {
   fi
 }
 
+# 仓库是否为可用 git 工作区（兼容 submodule 的 .git 文件）。
+is_git_repo() {
+  [ -e "${1}/.git" ] && git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
+}
+
 # 仓库是否处于干净状态（空输出 = 干净）。
 is_clean() {
   [ -z "$(git -C "$1" status --porcelain 2>/dev/null)" ]
+}
+
+# 目录是否不存在或为空（fresh clone 的 submodule 目录通常是空目录）。
+is_absent_or_empty() {
+  [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null)" ]; }
+}
+
+# 尝试用父仓库的 submodule 初始化缺失/空目录。$1=名称 $2=目录
+try_submodule_init() {
+  local name="$1" dir="$2" rel
+  case "$dir" in
+    "${SKILL_ROOT}/"*) rel="${dir#"${SKILL_ROOT}/"}" ;;
+    *) return 1 ;;
+  esac
+  [ -f "${SKILL_ROOT}/.gitmodules" ] || return 1
+  git -C "$SKILL_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+  git config -f "${SKILL_ROOT}/.gitmodules" --get-regexp '\.path$' 2>/dev/null \
+    | awk '{print $2}' | grep -Fxq "$rel" || return 1
+  log "${name}：通过 git submodule 初始化（${rel}）..."
+  git "${GIT_OPTS[@]}" -C "$SKILL_ROOT" submodule update --init --depth 1 -- "$rel" || return 1
+  is_git_repo "$dir"
 }
 
 describe_repo() {
@@ -53,19 +79,24 @@ describe_repo() {
 sync_repo() {
   local name="$1" dir="$2" url="$3"
 
-  if [ ! -e "$dir" ]; then
-    log "${name}：目录不存在，开始浅克隆 ${url} (branch: ${BRANCH}) ..."
-    mkdir -p "$(dirname "$dir")"
-    if git "${GIT_OPTS[@]}" clone --depth 1 --single-branch --branch "$BRANCH" "$url" "$dir"; then
+  if is_absent_or_empty "$dir"; then
+    if try_submodule_init "$name" "$dir"; then
       FRESH_CLONED=$((FRESH_CLONED + 1))
-      log "${name}：克隆完成 $(describe_repo "$dir")"
-      return 0
+      log "${name}：子模块初始化完成 $(describe_repo "$dir")"
+    else
+      log "${name}：目录不存在或为空，开始浅克隆 ${url} (branch: ${BRANCH}) ..."
+      mkdir -p "$(dirname "$dir")"
+      if git "${GIT_OPTS[@]}" clone --depth 1 --single-branch --branch "$BRANCH" "$url" "$dir"; then
+        FRESH_CLONED=$((FRESH_CLONED + 1))
+        log "${name}：克隆完成 $(describe_repo "$dir")"
+        return 0
+      fi
+      warn "${name}：克隆失败。若目录被部分创建，请人工检查后删除再重试；本脚本不会清理已有目录。"
+      return 1
     fi
-    warn "${name}：克隆失败。若目录被部分创建，请人工检查后删除再重试；本脚本不会清理已有目录。"
-    return 1
   fi
 
-  if [ ! -d "${dir}/.git" ]; then
+  if ! is_git_repo "$dir"; then
     warn "${name}：${dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
     SKIPPED=$((SKIPPED + 1))
     return 1
