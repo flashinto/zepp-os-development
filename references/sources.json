@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18",
+  "authorityPolicy": {
+    "soleAuthoritativeSource": "官方资料（本地官方 Docs 与本地官方 Samples 为基线）",
+    "priority": [
+      "本地官方 Docs：references/official-docs/zeppos-docs",
+      "本地官方 Samples：references/official-samples/zeppos-samples",
+      "官方线上文档：https://docs.zepp.com （不覆盖本地官方仓库结论；同步后以本地仓库为准）",
+      "其他可信辅助资料（仅辅助理解，不得覆盖官方结论）"
+    ],
+    "conflictRule": "官方资料之间出现冲突时保留冲突原文与双方依据，不强行用一方覆盖另一方；给出保守写法与真机验证要求。",
+    "inferenceRule": "不得从浏览器、Node.js、普通 JS 引擎或其他 OS 的能力推断 Zepp OS 能力；未在官方资料中说明的能力标记为 UNVERIFIED。"
+  },
+  "sources": [
+    {
+      "id": "official-docs",
+      "name": "Zepp OS Official Documentation",
+      "kind": "official-git-repository",
+      "url": "https://github.com/zepp-health/zeppos-docs.git",
+      "website": "https://docs.zepp.com",
+      "branch": "main",
+      "commit": "f0f336fd30bfab93471363d5fed990cb0e06ba39",
+      "commitDate": "2026-12-15T16:52:28+08:00",
+      "clonedAt": "2026-12-18",
+      "localPath": "official-docs/zeppos-docs",
+      "license": "Apache-2.0 (LICENSE.txt)",
+      "readOnlyReference": true,
+      "contentRoots": {
+        "englishDocs": "docs/",
+        "chineseDocs": "i18n/zh-cn/docusaurus-plugin-content-docs/current/",
+        "versionedDocs": "versioned_docs/"
+      },
+      "notes": [
+        "本 Skill 以英文 docs/ 为主要依据，中文翻译与旧版 versioned_docs/ 作为对照。",
+        "Device App 新 API 索引范围：docs/reference/device-app-api/newAPI/（248 个 .mdx 页面，25 个模块）。",
+        "官方 1.0 旧 API 位于 versioned_docs/ 与 docs/watchface/api/，不与 2.0+ 新 API 混用。"
+      ]
+    },
+    {
+      "id": "official-samples",
+      "name": "Zepp OS Official Samples",
+      "kind": "official-git-repository",
+      "url": "https://github.com/zepp-health/zeppos-samples.git",
+      "branch": "main",
+      "commit": "7cee748bb774512b0682cec8bb1209a89e02a351",
+      "commitDate": "2026-01-13T12:43:58+08:00",
+      "clonedAt": "2026-12-18",
+      "localPath": "official-samples/zeppos-samples",
+      "license": "Apache-2.0 (LICENSE.txt)",
+      "readOnlyReference": true,
+      "contentRoots": {
+        "application": "application/ (24 samples: 1.0 x4, 2.0 x6, 3.0 x7, 4.0 x5, 4.2 x2)",
+        "watchface": "watchface/ (5 samples: 1.0 x4, 3.0 x1)",
+        "workoutExtensions": "workout-extensions/ (4 samples under 3.5/, app.json minVersion 3.6)"
+      },
+      "notes": [
+        "共 33 个示例项目。官方 README 要求使用前替换 app.json 中的 appId。",
+        "示例目录名不等于兼容版本，必须看各自 app.json 的 runtime.apiVersion 与 API 页 API_LEVEL。",
+        "官方示例可能包含旧 API/polyfill/与当前文档不一致的写法（如 3.0-feature/pages/canvas.js、4.2/t9-keyboard 的 Promise/setTimeout），已在 lookup-index.md 标注。"
+      ]
+    }
+  ],
+  "derivedArtifacts": [
+    {
+      "path": "core/device-list.json",
+      "generatedFrom": "official-docs/zeppos-docs/docs/reference/related-resources/device-list.mdx",
+      "description": "34 款 Zepp OS 设备 + 7 款 Non-Zepp OS 设备的结构化数据，保留 deviceSource 与来源行号。"
+    },
+    {
+      "path": "core/device-list.md",
+      "generatedFrom": "core/device-list.json",
+      "description": "设备清单表格与统计（供人阅读）。"
+    },
+    {
+      "path": "lookup-index.md",
+      "generatedFrom": "official-docs/zeppos-docs/docs/reference/device-app-api/newAPI/** 与 official-samples/zeppos-samples/**",
+      "description": "任务路由、248 个 Device API 页面（25 模块）的 API_LEVEL/权限索引、33 个 Samples 的功能/文件/导入模块索引与旧 API 差异。"
+    }
+  ],
+  "coverage": {
+    "deviceApiPages": 248,
+    "deviceApiModules": 25,
+    "apiPagesWithPermissionCode": 36,
+    "distinctPermissionCodes": 24,
+    "samplesTotal": 33,
+    "samplesApplication": 24,
+    "samplesWatchface": 5,
+    "samplesWorkoutExtensions": 4,
+    "devicesZeppOs": 34,
+    "devicesNonZeppOs": 7
+  },
+  "knownOfficialConflicts": [
+    {
+      "topic": "Device App Promise",
+      "sources": [
+        "guides/framework/device/js-support.md: declares Promise unsupported",
+        "application/2.0/todo-list/shared/device-polyfill.js: uses ES6Promise.polyfill()",
+        "application/4.2/t9-keyboard/data-widget/engine/t9-engine.js: uses Promise.resolve/new Promise without polyfill"
+      ],
+      "handling": "原生 Promise 对普通 Device App 标 UNSUPPORTED（依据 JS Support）；4.2 t9-keyboard 行为标 UNVERIFIED，不据此在普通 Device App 无条件使用 Promise。"
+    },
+    {
+      "topic": "Device App Timers",
+      "sources": [
+        "guides/framework/device/js-support.md: declares Timers unsupported",
+        "reference/device-app-api/newAPI/global/setTimeout.mdx & setInterval.mdx (and clear*): API_LEVEL 2.0",
+        "guides/framework/device/app-service.md: global timers NO in App Service",
+        "application/3.0/3.0-feature/pages/canvas.js and application/4.2/t9-keyboard: use setInterval/setTimeout"
+      ],
+      "handling": "全局定时器在 Device App 标 PARTIAL 并需目标固件验证；App Service 禁用；API_LEVEL 4.0+ 用 @zos/timer 的 createSysTimer/stopTimer。"
+    },
+    {
+      "topic": "Workout Extension version",
+      "sources": [
+        "guides/workout-extension/intro.mdx: says new feature of Zepp OS 3.5",
+        "workout-extensions/3.5/*/app.json: minVersion/compatible/target = 3.6",
+        "API pages SPORT_DATA/getSportData/DataWidget/Buzzer/SystemSounds: 3.6"
+      ],
+      "handling": "以 app.json minVersion 3.6 与 API 页 3.6 校验；状态 PARTIAL（特定机型 + 受限 UI）。"
+    },
+    {
+      "topic": "API pages vs new-features-30 version drift",
+      "sources": [
+        "guides/version-info/new-features-30.md lists Geolocation/BloodOxygen/HeartRate/Stress/Sleep among 3.0 additions",
+        "API pages mark Geolocation 2.1, Barometer 2.1, BloodOxygen 2.0, HeartRate 2.0, Stress 2.0, Sleep 2.0; new-features-21.md also lists some of them"
+      ],
+      "handling": "以各 API 页顶部 API_LEVEL 与参数表版本列为准；版本总览页只作线索。"
+    },
+    {
+      "topic": "Canvas sample vs CANVAS.mdx",
+      "sources": [
+        "reference/device-app-api/newAPI/ui/widget/CANVAS.mdx (API_LEVEL 3.0): createWidget/widget from @zos/ui, drawRect/strokeRect etc.",
+        "application/3.0/3.0-feature/pages/canvas.js: import hmUI from '@zos/ui', hmUI.createWidget, drawFill, hmUI.event"
+      ],
+      "handling": "以当前 CANVAS.mdx 为唯一主 API；drawFill 不在当前文档，旧示例标为不可盲抄。"
+    },
+    {
+      "topic": "app-json minVersion wording typo",
+      "sources": [
+        "reference/app-json.mdx:94 wording suggests v <= minVersion cannot be installed/upgraded",
+        "guides/framework/device/compatibility.md:44 states minVersion 2.0 runs on API_LEVEL >= 2.0"
+      ],
+      "handling": "采用 compatibility.md 语义：固件 API_LEVEL >= 小程序 minVersion 才可运行。"
+    }
+  ]
+}

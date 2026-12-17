@@ -1,0 +1,6 @@
+[submodule "references/official-docs/zeppos-docs"]
+	path = references/official-docs/zeppos-docs
+	url = https://github.com/zepp-health/zeppos-docs.git
+[submodule "references/official-samples/zeppos-samples"]
+	path = references/official-samples/zeppos-samples
+	url = https://github.com/zepp-health/zeppos-samples.git

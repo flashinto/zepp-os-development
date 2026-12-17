@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# 同步 / 克隆官方参考仓库（zeppos-docs 与 zeppos-samples）。
+#
+# 安全原则：
+#   - 只做 clone / fetch / merge --ff-only；绝不 reset --hard、绝不 clean、绝不覆盖本地修改。
+#   - 工作区不干净（有本地修改/未跟踪文件）时跳过该仓库并提示，不做任何写操作。
+#   - 本地分支与上游分叉（无法 fast-forward）时跳过并提示，交给人处理。
+#   - 支持通过环境变量覆盖仓库地址与目录，方便测试。
+#
+# 退出码：0 = 全部已是最新或已更新；2 = 至少一个仓库被跳过/失败（本地已有内容保持原样）。
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SKILL_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+DOCS_DIR="${ZEPP_DOCS_DIR:-${SKILL_ROOT}/references/official-docs/zeppos-docs}"
+SAMPLES_DIR="${ZEPP_SAMPLES_DIR:-${SKILL_ROOT}/references/official-samples/zeppos-samples}"
+DOCS_URL="${ZEPP_DOCS_URL:-https://github.com/zepp-health/zeppos-docs.git}"
+SAMPLES_URL="${ZEPP_SAMPLES_URL:-https://github.com/zepp-health/zeppos-samples.git}"
+BRANCH="${ZEPP_BRANCH:-main}"
+
+# Git for Windows 浅克隆常见 HTTP/2 与大仓库失败，按需设置局部参数（不写全局配置）。
+GIT_OPTS=(-c http.version=HTTP/1.1 -c http.postBuffer=524288000)
+
+SKIPPED=0
+UPDATED=0
+FRESH_CLONED=0
+
+log() { printf '[sync] %s\n' "$*"; }
+warn() { printf '[sync][注意] %s\n' "$*" >&2; }
+
+require_git() {
+  if ! command -v git >/dev/null 2>&1; then
+    warn "未找到 git，无法同步官方仓库。"
+    exit 2
+  fi
+}
+
+# 仓库是否处于干净状态（空输出 = 干净）。
+is_clean() {
+  [ -z "$(git -C "$1" status --porcelain 2>/dev/null)" ]
+}
+
+describe_repo() {
+  local dir="$1"
+  local head date
+  head="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || echo '?')"
+  date="$(git -C "$dir" log -1 --format='%cI' 2>/dev/null || echo '?')"
+  printf '%s (%s)' "$head" "$date"
+}
+
+# $1=名称 $2=目录 $3=地址
+sync_repo() {
+  local name="$1" dir="$2" url="$3"
+
+  if [ ! -e "$dir" ]; then
+    log "${name}：目录不存在，开始浅克隆 ${url} (branch: ${BRANCH}) ..."
+    mkdir -p "$(dirname "$dir")"
+    if git "${GIT_OPTS[@]}" clone --depth 1 --single-branch --branch "$BRANCH" "$url" "$dir"; then
+      FRESH_CLONED=$((FRESH_CLONED + 1))
+      log "${name}：克隆完成 $(describe_repo "$dir")"
+      return 0
+    fi
+    warn "${name}：克隆失败。若目录被部分创建，请人工检查后删除再重试；本脚本不会清理已有目录。"
+    return 1
+  fi
+
+  if [ ! -d "${dir}/.git" ]; then
+    warn "${name}：${dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
+    SKIPPED=$((SKIPPED + 1))
+    return 1
+  fi
+
+  if ! is_clean "$dir"; then
+    warn "${name}：工作区有本地修改/未跟踪文件，已跳过同步并保持原样（不会 reset / checkout / clean）。"
+    warn "${name}：如确需同步，请先自行提交、暂存或备份这些修改后重新运行。"
+    SKIPPED=$((SKIPPED + 1))
+    return 1
+  fi
+
+  local before
+  before="$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo '?')"
+  log "${name}：当前 $(describe_repo "$dir")，fetch origin/${BRANCH} ..."
+
+  # 注意：已存在的浅克隆仓库不能再用 fetch --depth 1，否则新提交会变成无父提交的
+  # 浅边界，与本地 HEAD 失去祖先关系，merge --ff-only 会报 unrelated histories。
+  # 这里用普通 fetch：git 会以本地现有提交为 have 做增量协商，只拉取新提交并保留祖先链。
+  if ! git "${GIT_OPTS[@]}" -C "$dir" fetch origin "$BRANCH"; then
+    warn "${name}：fetch 失败（网络或远程问题），本地内容保持不变。"
+    SKIPPED=$((SKIPPED + 1))
+    return 1
+  fi
+
+  local remote_head
+  remote_head="$(git -C "$dir" rev-parse FETCH_HEAD 2>/dev/null || echo '?')"
+
+  if [ "$before" = "$remote_head" ]; then
+    log "${name}：已是最新（${before:0:7}）。"
+    return 0
+  fi
+
+  # 仅 fast-forward；若本地有分叉提交会失败并保持不动。
+  if git -C "$dir" merge --ff-only FETCH_HEAD; then
+    UPDATED=$((UPDATED + 1))
+    log "${name}：已更新 ${before:0:7} -> ${remote_head:0:7}（$(describe_repo "$dir")）"
+    return 0
+  fi
+
+  warn "${name}：无法 fast-forward（本地分支与上游分叉），已跳过，本地内容保持不变。"
+  SKIPPED=$((SKIPPED + 1))
+  return 1
+}
+
+main() {
+  require_git
+  log "Skill 根目录：${SKILL_ROOT}"
+  log "Docs 目录：${DOCS_DIR}"
+  log "Samples 目录：${SAMPLES_DIR}"
+  log "本脚本只执行 clone / fetch / merge --ff-only，不会 reset 或覆盖本地修改。"
+
+  local failed=0
+  sync_repo "zeppos-docs" "$DOCS_DIR" "$DOCS_URL" || failed=1
+  sync_repo "zeppos-samples" "$SAMPLES_DIR" "$SAMPLES_URL" || failed=1
+
+  log "完成：新克隆 ${FRESH_CLONED} 个，更新 ${UPDATED} 个，跳过/失败 ${SKIPPED} 个。"
+  if [ "$failed" -ne 0 ]; then
+    warn "有仓库未同步（见上）。同步后建议运行 scripts/check-docs-status.sh 并核对索引统计是否变化。"
+    exit 2
+  fi
+  log "同步完成。建议运行 scripts/check-docs-status.sh 校验状态与统计。"
+}
+
+main "$@"
