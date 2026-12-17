@@ -74,11 +74,25 @@ check_repo() {
     return
   fi
   if ! is_git_repo "$dir"; then
-    if [ -d "${dir}/${marker}" ]; then
-      warn "${name} 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
-      return
+    if [ "$name" = "zeppos-docs" ]; then
+      local api="${dir}/docs/reference/device-app-api/newAPI"
+      if [ -d "$api" ] && [ -n "$(find "$api" -type f -name '*.mdx' 2>/dev/null | head -n 1)" ]; then
+        warn "${name} 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
+        return
+      fi
+    else
+      local ready=1 sub
+      for sub in application watchface workout-extensions; do
+        if [ ! -d "${dir}/${sub}" ] || [ -z "$(find "${dir}/${sub}" -type f -name 'app.json' 2>/dev/null | head -n 1)" ]; then
+          ready=0
+        fi
+      done
+      if [ "$ready" -eq 1 ]; then
+        warn "${name} 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
+        return
+      fi
     fi
-    fail "${name} 不是 git 仓库（或子模块未初始化）：${dir}（运行 scripts/init-submodules.sh 初始化）"
+    fail "${name} 参考内容不完整（子模块未初始化或复制中断）：${dir}（运行 scripts/init-submodules.sh 补齐）"
     return
   fi
   local head date remote url dirty

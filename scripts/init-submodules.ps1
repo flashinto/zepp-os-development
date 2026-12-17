@@ -41,14 +41,28 @@ function Test-GitRepo {
     return ((Get-NormalizedPath $top) -eq (Get-NormalizedPath $Dir))
 }
 
-function Test-RefsReady {
-    # 按内容判断（不依赖 git 元数据）：npx skills 复制安装会去掉父 .git。
-    # 同时要求关键子目录齐全，避免克隆中断留下的半成品被误判为就绪。
-    if (-not (Test-Path -LiteralPath (Join-Path $DocsDir 'docs\reference\device-app-api\newAPI') -PathType Container)) { return $false }
+function Test-DocsContent {
+    param([string]$Dir)
+    $api = Join-Path $Dir 'docs\reference\device-app-api\newAPI'
+    if (-not (Test-Path -LiteralPath $api -PathType Container)) { return $false }
+    return (@(Get-ChildItem -LiteralPath $api -Recurse -File -Filter '*.mdx' -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
+function Test-SamplesContent {
+    param([string]$Dir)
     foreach ($sub in @('application', 'watchface', 'workout-extensions')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $SamplesDir $sub) -PathType Container)) { return $false }
+        $p = Join-Path $Dir $sub
+        if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $false }
+        if (@(Get-ChildItem -LiteralPath $p -Recurse -File -Filter 'app.json' -ErrorAction SilentlyContinue).Count -eq 0) { return $false }
     }
     return $true
+}
+
+function Test-RefsReady {
+    # 按内容判断（不依赖 git 元数据）：npx skills 复制安装会去掉父 .git。
+    # 必须校验真实文件（newAPI 下有 .mdx、samples 三个分类下各有 app.json），
+    # 空目录或复制中断的半成品不能视为就绪。
+    return ((Test-DocsContent $DocsDir) -and (Test-SamplesContent $SamplesDir))
 }
 
 function Get-NormalizedPath([string]$Path) {

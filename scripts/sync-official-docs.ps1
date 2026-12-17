@@ -64,6 +64,41 @@ function Test-AbsentOrEmpty {
     return (@(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue).Count -eq 0)
 }
 
+# 判断参考目录是否内容就绪（不依赖 git 元数据；空目录/半成品不算就绪）。
+function Test-ContentReady {
+    param([string]$Kind, [string]$Dir)
+    if ($Kind -eq 'docs') {
+        $api = Join-Path $Dir 'docs\reference\device-app-api\newAPI'
+        if (-not (Test-Path -LiteralPath $api -PathType Container)) { return $false }
+        return (@(Get-ChildItem -LiteralPath $api -Recurse -File -Filter '*.mdx' -ErrorAction SilentlyContinue).Count -gt 0)
+    }
+    foreach ($sub in @('application', 'watchface', 'workout-extensions')) {
+        $p = Join-Path $Dir $sub
+        if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $false }
+        if (@(Get-ChildItem -LiteralPath $p -Recurse -File -Filter 'app.json' -ErrorAction SilentlyContinue).Count -eq 0) { return $false }
+    }
+    return $true
+}
+
+function Move-IncompleteAside {
+    param([string]$Dir)
+    $parent = Split-Path -Parent $Dir
+    $leaf = Split-Path -Leaf $Dir
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $backup = Join-Path $parent ("${leaf}.incomplete-${stamp}")
+    $n = 1
+    while (Test-Path -LiteralPath $backup) {
+        $backup = Join-Path $parent ("${leaf}.incomplete-${stamp}-${n}")
+        $n++
+    }
+    try {
+        Move-Item -LiteralPath $Dir -Destination $backup -Force -ErrorAction Stop
+        return $backup
+    } catch {
+        return $null
+    }
+}
+
 function Get-Describe {
     param([string]$Dir)
     $head = (& git -C $Dir rev-parse --short HEAD 2>$null) -join ''
@@ -109,7 +144,7 @@ function Invoke-SubmoduleInit {
 }
 
 function Invoke-SyncRepo {
-    param([string]$Name, [string]$Dir, [string]$Url)
+    param([string]$Name, [string]$Kind, [string]$Dir, [string]$Url)
 
     if (Test-AbsentOrEmpty $Dir) {
         if (Invoke-SubmoduleInit -Name $Name -Dir $Dir) {
@@ -133,13 +168,35 @@ function Invoke-SyncRepo {
     }
 
     if (-not (Test-GitRepo $Dir)) {
-        if ((Test-Path -LiteralPath (Join-Path $Dir 'docs\reference\device-app-api\newAPI') -PathType Container) -or (Test-Path -LiteralPath (Join-Path $Dir 'application') -PathType Container)) {
+        if (Test-ContentReady -Kind $Kind -Dir $Dir) {
             Write-Warn "${Name}：${Dir} 参考内容已就绪，但 git 元数据失效（常见于 npx skills 复制安装），跳过同步并保持原样。"
             $script:Skipped++
             return $false
         }
-        Write-Warn "${Name}：${Dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
-        $script:Skipped++
+        # 目录不完整（例如 npx skills 旧版复制中断/半成品）：不删除，改名备份后重新克隆。
+        if (-not (Test-Path -LiteralPath $Dir -PathType Container)) {
+            Write-Warn "${Name}：${Dir} 已存在但不是目录，为避免覆盖本地内容已跳过。"
+            $script:Skipped++
+            return $false
+        }
+        $backup = Move-IncompleteAside -Dir $Dir
+        if (-not $backup) {
+            Write-Warn "${Name}：${Dir} 内容不完整且无法改名备份，请人工检查后删除再重试。"
+            $script:Skipped++
+            return $false
+        }
+        Write-Warn "${Name}：检测到不完整的参考目录，已改名备份到 ${backup}（不会删除），开始重新克隆 ..."
+        $parent = Split-Path -Parent $Dir
+        if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        }
+        & git @GitOpts clone --depth 1 --single-branch --branch $Branch $Url $Dir
+        if ($LASTEXITCODE -eq 0) {
+            $script:FreshCloned++
+            Write-Log "${Name}：重新克隆完成 $(Get-Describe $Dir)"
+            return $true
+        }
+        Write-Warn "${Name}：重新克隆失败；原目录保留在 ${backup}。"
         return $false
     }
 
@@ -194,8 +251,8 @@ Write-Log "Samples 目录：${SamplesDir}"
 Write-Log '本脚本只执行 clone / fetch / merge --ff-only，不会 reset 或覆盖本地修改。'
 
 $failed = $false
-if (-not (Invoke-SyncRepo -Name 'zeppos-docs' -Dir $DocsDir -Url $DocsUrl)) { $failed = $true }
-if (-not (Invoke-SyncRepo -Name 'zeppos-samples' -Dir $SamplesDir -Url $SamplesUrl)) { $failed = $true }
+if (-not (Invoke-SyncRepo -Name 'zeppos-docs' -Kind 'docs' -Dir $DocsDir -Url $DocsUrl)) { $failed = $true }
+if (-not (Invoke-SyncRepo -Name 'zeppos-samples' -Kind 'samples' -Dir $SamplesDir -Url $SamplesUrl)) { $failed = $true }
 
 Write-Log "完成：新克隆/初始化 $($script:FreshCloned) 个，更新 $($script:Updated) 个，跳过/失败 $($script:Skipped) 个。"
 if ($failed) {

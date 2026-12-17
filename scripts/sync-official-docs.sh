@@ -57,6 +57,41 @@ is_absent_or_empty() {
   [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null)" ]; }
 }
 
+# 参考目录内容是否就绪（不依赖 git 元数据；空目录/半成品不算就绪）。$1=docs|samples $2=目录
+is_content_ready() {
+  local kind="$1" dir="$2" api sub
+  if [ "$kind" = "docs" ]; then
+    api="${dir}/docs/reference/device-app-api/newAPI"
+    [ -d "$api" ] || return 1
+    [ -n "$(find "$api" -type f -name '*.mdx' 2>/dev/null | head -n 1)" ]
+    return $?
+  fi
+  for sub in application watchface workout-extensions; do
+    [ -d "${dir}/${sub}" ] || return 1
+    [ -n "$(find "${dir}/${sub}" -type f -name 'app.json' 2>/dev/null | head -n 1)" ] || return 1
+  done
+  return 0
+}
+
+# 将不完整目录改名备份（不删除），输出备份路径。
+move_incomplete_aside() {
+  local dir="$1" parent leaf backup stamp n
+  parent="$(dirname "$dir")"
+  leaf="$(basename "$dir")"
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  backup="${parent}/${leaf}.incomplete-${stamp}"
+  n=1
+  while [ -e "$backup" ]; do
+    backup="${parent}/${leaf}.incomplete-${stamp}-${n}"
+    n=$((n + 1))
+  done
+  if mv "$dir" "$backup" 2>/dev/null; then
+    printf '%s\n' "$backup"
+    return 0
+  fi
+  return 1
+}
+
 # 尝试用父仓库的 submodule 初始化缺失/空目录。$1=名称 $2=目录
 try_submodule_init() {
   local name="$1" dir="$2" rel
@@ -81,9 +116,9 @@ describe_repo() {
   printf '%s (%s)' "$head" "$date"
 }
 
-# $1=名称 $2=目录 $3=地址
+# $1=名称 $2=类型(docs|samples) $3=目录 $4=地址
 sync_repo() {
-  local name="$1" dir="$2" url="$3"
+  local name="$1" kind="$2" dir="$3" url="$4"
 
   if is_absent_or_empty "$dir"; then
     if try_submodule_init "$name" "$dir"; then
@@ -104,13 +139,32 @@ sync_repo() {
 
   if ! is_git_repo "$dir"; then
     # npx skills 复制安装会去掉父 .git，子模块里的 .git 是失效 gitdir 指针，git 会回溯父目录。
-    if [ -d "${dir}/docs/reference/device-app-api/newAPI" ] || [ -d "${dir}/application" ]; then
+    if is_content_ready "$kind" "$dir"; then
       warn "${name}：${dir} 参考内容已就绪，但 git 元数据失效（常见于 npx skills 复制安装），跳过同步并保持原样。"
       SKIPPED=$((SKIPPED + 1))
       return 1
     fi
-    warn "${name}：${dir} 已存在但不是 git 仓库，为避免覆盖本地内容已跳过。"
-    SKIPPED=$((SKIPPED + 1))
+    if [ ! -d "$dir" ]; then
+      warn "${name}：${dir} 已存在但不是目录，为避免覆盖本地内容已跳过。"
+      SKIPPED=$((SKIPPED + 1))
+      return 1
+    fi
+    # 目录不完整（例如 npx skills 旧版复制中断/半成品）：不删除，改名备份后重新克隆。
+    local backup
+    backup="$(move_incomplete_aside "$dir")"
+    if [ -z "$backup" ]; then
+      warn "${name}：${dir} 内容不完整且无法改名备份，请人工检查后删除再重试。"
+      SKIPPED=$((SKIPPED + 1))
+      return 1
+    fi
+    warn "${name}：检测到不完整的参考目录，已改名备份到 ${backup}（不会删除），开始重新克隆 ..."
+    mkdir -p "$(dirname "$dir")"
+    if git "${GIT_OPTS[@]}" clone --depth 1 --single-branch --branch "$BRANCH" "$url" "$dir"; then
+      FRESH_CLONED=$((FRESH_CLONED + 1))
+      log "${name}：重新克隆完成 $(describe_repo "$dir")"
+      return 0
+    fi
+    warn "${name}：重新克隆失败；原目录保留在 ${backup}。"
     return 1
   fi
 
@@ -162,8 +216,8 @@ main() {
   log "本脚本只执行 clone / fetch / merge --ff-only，不会 reset 或覆盖本地修改。"
 
   local failed=0
-  sync_repo "zeppos-docs" "$DOCS_DIR" "$DOCS_URL" || failed=1
-  sync_repo "zeppos-samples" "$SAMPLES_DIR" "$SAMPLES_URL" || failed=1
+  sync_repo "zeppos-docs" "docs" "$DOCS_DIR" "$DOCS_URL" || failed=1
+  sync_repo "zeppos-samples" "samples" "$SAMPLES_DIR" "$SAMPLES_URL" || failed=1
 
   log "完成：新克隆 ${FRESH_CLONED} 个，更新 ${UPDATED} 个，跳过/失败 ${SKIPPED} 个。"
   if [ "$failed" -ne 0 ]; then

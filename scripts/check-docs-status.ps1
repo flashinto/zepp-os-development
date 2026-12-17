@@ -25,6 +25,14 @@ function Write-Ok([string]$Message) { Write-Host "[ OK ] $Message" }
 function Write-Fail([string]$Message) { $script:Failures++; Write-Host "[FAIL] $Message" }
 function Write-Warn([string]$Message) { $script:Warnings++; Write-Host "[WARN] $Message" }
 
+function Get-NormalizedPath([string]$Path) {
+    try {
+        return [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/').ToLowerInvariant()
+    } catch {
+        return $Path.TrimEnd('\', '/').ToLowerInvariant()
+    }
+}
+
 function Test-GitRepo {
     param([string]$Dir)
     # 注意：不使用 rev-parse --is-inside-work-tree。npx skills 复制安装后子模块里的 .git
@@ -89,11 +97,21 @@ function Test-RepoStatus {
         return
     }
     if (-not (Test-GitRepo $Dir)) {
-        if (Test-Path -LiteralPath (Join-Path $Dir $Marker) -PathType Container) {
+        if ($Name -eq 'zeppos-docs') {
+            $api = Join-Path $Dir 'docs\reference\device-app-api\newAPI'
+            $ready = (Test-Path -LiteralPath $api -PathType Container) -and (@(Get-ChildItem -LiteralPath $api -Recurse -File -Filter '*.mdx' -ErrorAction SilentlyContinue).Count -gt 0)
+        } else {
+            $ready = $true
+            foreach ($sub in @('application', 'watchface', 'workout-extensions')) {
+                $p = Join-Path $Dir $sub
+                if (-not (Test-Path -LiteralPath $p -PathType Container) -or (@(Get-ChildItem -LiteralPath $p -Recurse -File -Filter 'app.json' -ErrorAction SilentlyContinue).Count -eq 0)) { $ready = $false }
+            }
+        }
+        if ($ready) {
             Write-Warn "$Name 参考内容已就绪，但不是可用 git 仓库（常见于 npx skills 复制安装，子模块 git 元数据随父仓库被去除）；跳过 HEAD/工作区检查。"
             return
         }
-        Write-Fail "$Name 不是 git 仓库（或子模块未初始化）：$Dir（运行 scripts/init-submodules.ps1 初始化）"
+        Write-Fail "$Name 参考内容不完整（子模块未初始化或复制中断）：$Dir（运行 scripts/init-submodules.ps1 补齐）"
         return
     }
     $head = (& git -C $Dir rev-parse HEAD 2>$null) -join ''

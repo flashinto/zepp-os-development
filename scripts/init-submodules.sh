@@ -33,12 +33,25 @@ is_git_repo() {
 }
 
 # 按内容判断（不依赖 git 元数据）：npx skills 复制安装会去掉父 .git。
-# 同时要求关键子目录齐全，避免克隆中断留下的半成品被误判为就绪。
+# 必须校验真实文件（newAPI 下有 .mdx、samples 三个分类下各有 app.json），
+# 空目录或复制中断的半成品不能视为就绪。
+has_docs_content() {
+  local api="${1}/docs/reference/device-app-api/newAPI"
+  [ -d "$api" ] || return 1
+  [ -n "$(find "$api" -type f -name '*.mdx' 2>/dev/null | head -n 1)" ]
+}
+
+has_samples_content() {
+  local dir="$1" sub
+  for sub in application watchface workout-extensions; do
+    [ -d "${dir}/${sub}" ] || return 1
+    [ -n "$(find "${dir}/${sub}" -type f -name 'app.json' 2>/dev/null | head -n 1)" ] || return 1
+  done
+  return 0
+}
+
 has_refs() {
-  [ -d "${DOCS_DIR}/docs/reference/device-app-api/newAPI" ] \
-    && [ -d "${SAMPLES_DIR}/application" ] \
-    && [ -d "${SAMPLES_DIR}/watchface" ] \
-    && [ -d "${SAMPLES_DIR}/workout-extensions" ]
+  has_docs_content "$DOCS_DIR" && has_samples_content "$SAMPLES_DIR"
 }
 
 require_git() {
